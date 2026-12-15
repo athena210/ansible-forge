@@ -27,13 +27,13 @@
     docker_engine__installed_version_d: >-
       {{ docker_engine__installed_version_d | default({}) |
          combine({
-           (pkg_policy_output.item): pkg_policy_output.stdout | regex_search('\sInstalled:\s+(\S+)', '\1') | default(['']) | first
+           (pkg_policy_output.item): (pkg_policy_output.stdout | regex_findall('\sInstalled:\s+(\S+)'))[0] | default('')
          })
       }}
     docker_engine__latest_version_d: >-
       {{ docker_engine__latest_version_d | default({}) |
          combine({
-           (pkg_policy_output.item): pkg_policy_output.stdout | regex_search('\sCandidate:\s+(\S+)', '\1') | default(['']) | first
+           (pkg_policy_output.item): (pkg_policy_output.stdout | regex_findall('\sCandidate:\s+(\S+)'))[0] | default('')
          })
       }}
   loop: "{{ docker_engine__package_info_output.results }}"
@@ -129,13 +129,13 @@
     docker_engine__installed_version_d: >-
       {{ docker_engine__installed_version_d | default({}) |
          combine({
-           (pkg_policy_output.item): pkg_policy_output.stdout | regex_search('\sInstalled:\s+(\S+)', '\1') | default(['']) | first
+           (pkg_policy_output.item): (pkg_policy_output.stdout | regex_findall('\sInstalled:\s+(\S+)'))[0] | default('')
          })
       }}
     docker_engine__latest_version_d: >-
       {{ docker_engine__latest_version_d | default({}) |
          combine({
-           (pkg_policy_output.item): pkg_policy_output.stdout | regex_search('\sCandidate:\s+(\S+)', '\1') | default(['']) | first
+           (pkg_policy_output.item): (pkg_policy_output.stdout | regex_findall('\sCandidate:\s+(\S+)'))[0] | default('')
          })
       }}
   loop: "{{ docker_engine__package_info_output.results }}"
