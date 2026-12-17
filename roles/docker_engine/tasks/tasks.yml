@@ -6,9 +6,11 @@
       - ansible_facts['distribution'] | lower in docker_engine__os_constants.keys() | list
     fail_msg: Your OS is not supported
 
+
 - name: Facts
   ansible.builtin.set_fact:
     docker_engine__os_vars: "{{ docker_engine__os_constants[ansible_facts['distribution'] | lower] }}"
+
 
 - name: Get package info
   ansible.builtin.command: apt-cache policy {{ item }}
@@ -20,6 +22,7 @@
   loop_control:
     label: "{{ item }}"
   changed_when: false
+
 
 - name: Parse package info
   ansible.builtin.set_fact:
@@ -41,6 +44,7 @@
     loop_var: pkg_policy_output
     label: "{{ pkg_policy_output.item }}"
 
+
 - name: Check if versions are the same
   ansible.builtin.set_fact:
     docker_engine__installed_version_unique: >-
@@ -51,6 +55,7 @@
   loop_control:
     loop_var: pkg_policy_output
     label: "{{ pkg_policy_output.item }}"
+
 
 - name: Combine results
   ansible.builtin.set_fact:
@@ -65,12 +70,14 @@
         | ternary(docker_engine__latest_version_unique | first, '')
       }}
 
+
 - name: Check if it is installed
   ansible.builtin.set_fact:
     docker_engine__repo_installed: >-
       {{ docker_engine__latest_version not in ['(none)', ''] }}
     docker_engine__already_installed: >-
       {{ docker_engine__installed_version not in ['(none)', ''] }}
+
 
 - name: Results
   ansible.builtin.debug:
@@ -84,99 +91,117 @@
       "version needed: {{ docker_engine__version_needed }}"
     ]
 
+
 - name: Uninstall old packages
+  when: not docker_engine__already_installed
   become: true
   ansible.builtin.apt:
     name: "{{ docker_engine__os_vars['uninstall_pkgs'] }}"
     state: absent
-  when: not docker_engine__already_installed
 
-- name: Download GPG key
-  ansible.builtin.get_url:
-    url: https://download.docker.com/linux/debian/gpg
-    dest: /etc/apt/keyrings/docker.asc
-    mode: "0644"
-  when: not docker_engine__repo_installed or docker_engine__force_update_repo
 
-- name: Docker repo
-  ansible.builtin.apt_repository:
-    repo: "{{ docker_engine__os_vars['repo_url'] }}"
-    filename: docker_engine   # .list will be added to the filename automatically
-    state: present
-    update_cache: true
-  when: not docker_engine__repo_installed or docker_engine__force_update_repo
+# deb822
+- name: Add deb822 repo
+  when: docker_engine__deb822 and (not docker_engine__repo_installed or docker_engine__force_update_repo)
+  block:
+    - name: Repo
+      ansible.builtin.deb822_repository:
+        name: docker
+        types: deb
+        uris: "{{ docker_engine__os_vars['repo_base'] }}"
+        suites: "{{ ansible_facts['distribution_release'] }}"
+        components: stable
+        architectures: "{{ docker_engine__os_vars['architecture'][ansible_facts['architecture']] | default(ansible_facts['architecture']) }}"
+        signed_by: "{{ docker_engine__os_vars['repo_base'] }}/gpg"
 
-- name: Update apt cache
-  ansible.builtin.apt:
-    update_cache: true
-  when: not docker_engine__repo_installed or docker_engine__force_update_repo
 
-- name: Get package info again
-  ansible.builtin.command: apt-cache policy {{ item }}
-  register: docker_engine__package_info_output
-  environment:
-    LANG: en_US.UTF-8
-    LC_ALL: en_US.UTF-8
-  loop: "{{ docker_engine__os_vars['main_pkgs'] }}"
-  loop_control:
-    label: "{{ item }}"
-  changed_when: false
-  when: not docker_engine__repo_installed or docker_engine__force_update_repo
+# before deb822
+- name: Add repo
+  when: not docker_engine__deb822 and (not docker_engine__repo_installed or docker_engine__force_update_repo)
+  block:
+    - name: Download GPG key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
 
-- name: Parse package info again
-  ansible.builtin.set_fact:
-    docker_engine__need_specific_version: "{{ docker_engine__version_needed != '' }}"
-    docker_engine__installed_version_d: >-
-      {{ docker_engine__installed_version_d | default({}) |
-         combine({
-           (pkg_policy_output.item): (pkg_policy_output.stdout | regex_findall('\sInstalled:\s+(\S+)'))[0] | default('')
-         })
-      }}
-    docker_engine__latest_version_d: >-
-      {{ docker_engine__latest_version_d | default({}) |
-         combine({
-           (pkg_policy_output.item): (pkg_policy_output.stdout | regex_findall('\sCandidate:\s+(\S+)'))[0] | default('')
-         })
-      }}
-  loop: "{{ docker_engine__package_info_output.results }}"
-  loop_control:
-    loop_var: pkg_policy_output
-    label: "{{ pkg_policy_output.item }}"
-  when: not docker_engine__repo_installed or docker_engine__force_update_repo
+    - name: Docker repo
+      ansible.builtin.apt_repository:
+        repo: "{{ docker_engine__os_vars['repo_url'] }}"
+        filename: docker_engine   # .list will be added to the filename automatically
+        state: present
+        update_cache: true
 
-- name: Check again if versions are the same
-  ansible.builtin.set_fact:
-    docker_engine__installed_version_unique: >-
-      {{ docker_engine__installed_version_d | dict2items | map(attribute='value') | unique }}
-    docker_engine__latest_version_unique: >-
-      {{ docker_engine__latest_version_d | dict2items | map(attribute='value') | unique }}
-  loop: "{{ docker_engine__package_info_output.results }}"
-  loop_control:
-    loop_var: pkg_policy_output
-    label: "{{ pkg_policy_output.item }}"
-  when: not docker_engine__repo_installed or docker_engine__force_update_repo
 
-- name: Combine results again
-  ansible.builtin.set_fact:
-    docker_engine__installed_version: >-
-      {{
-        (docker_engine__installed_version_unique | length == 1)
-        | ternary(docker_engine__installed_version_unique | first, '')
-      }}
-    docker_engine__latest_version: >-
-      {{
-        (docker_engine__latest_version_unique | length == 1)
-        | ternary(docker_engine__latest_version_unique | first, '')
-      }}
+- name: Repo updated
   when: not docker_engine__repo_installed or docker_engine__force_update_repo
+  block:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
 
-- name: Check again if it is installed
-  ansible.builtin.set_fact:
-    docker_engine__repo_installed: >-
-      {{ docker_engine__latest_version not in ['(none)', ''] }}
-    docker_engine__already_installed: >-
-      {{ docker_engine__installed_version not in ['(none)', ''] }}
-  when: not docker_engine__repo_installed or docker_engine__force_update_repo
+    - name: Get package info again
+      ansible.builtin.command: apt-cache policy {{ item }}
+      register: docker_engine__package_info_output
+      environment:
+        LANG: en_US.UTF-8
+        LC_ALL: en_US.UTF-8
+      loop: "{{ docker_engine__os_vars['main_pkgs'] }}"
+      loop_control:
+        label: "{{ item }}"
+      changed_when: false
+
+    - name: Parse package info again
+      ansible.builtin.set_fact:
+        docker_engine__need_specific_version: "{{ docker_engine__version_needed != '' }}"
+        docker_engine__installed_version_d: >-
+          {{ docker_engine__installed_version_d | default({}) |
+            combine({
+              (pkg_policy_output.item): (pkg_policy_output.stdout | regex_findall('\sInstalled:\s+(\S+)'))[0] | default('')
+            })
+          }}
+        docker_engine__latest_version_d: >-
+          {{ docker_engine__latest_version_d | default({}) |
+            combine({
+              (pkg_policy_output.item): (pkg_policy_output.stdout | regex_findall('\sCandidate:\s+(\S+)'))[0] | default('')
+            })
+          }}
+      loop: "{{ docker_engine__package_info_output.results }}"
+      loop_control:
+        loop_var: pkg_policy_output
+        label: "{{ pkg_policy_output.item }}"
+
+    - name: Check again if versions are the same
+      ansible.builtin.set_fact:
+        docker_engine__installed_version_unique: >-
+          {{ docker_engine__installed_version_d | dict2items | map(attribute='value') | unique }}
+        docker_engine__latest_version_unique: >-
+          {{ docker_engine__latest_version_d | dict2items | map(attribute='value') | unique }}
+      loop: "{{ docker_engine__package_info_output.results }}"
+      loop_control:
+        loop_var: pkg_policy_output
+        label: "{{ pkg_policy_output.item }}"
+
+    - name: Combine results again
+      ansible.builtin.set_fact:
+        docker_engine__installed_version: >-
+          {{
+            (docker_engine__installed_version_unique | length == 1)
+            | ternary(docker_engine__installed_version_unique | first, '')
+          }}
+        docker_engine__latest_version: >-
+          {{
+            (docker_engine__latest_version_unique | length == 1)
+            | ternary(docker_engine__latest_version_unique | first, '')
+          }}
+
+    - name: Check again if it is installed
+      ansible.builtin.set_fact:
+        docker_engine__repo_installed: >-
+          {{ docker_engine__latest_version not in ['(none)', ''] }}
+        docker_engine__already_installed: >-
+          {{ docker_engine__installed_version not in ['(none)', ''] }}
+
 
 - name: New results
   ansible.builtin.debug:
@@ -188,6 +213,7 @@
       "if specific version needed: {{ docker_engine__need_specific_version }}",
       "version needed: {{ docker_engine__version_needed }}"
     ]
+
 
 - name: Upload config
   ansible.builtin.copy:
@@ -257,6 +283,7 @@
   loop_control:
     label: "{{ item }}"
 
+
 - name: Install specific version
   ansible.builtin.apt:
     name: "{{ item }}={{ docker_engine__version_needed }}"
@@ -271,6 +298,7 @@
   loop: "{{ docker_engine__os_vars['main_pkgs'] }}"
   loop_control:
     label: "{{ item }}"
+
 
 - name: Install latest docker additional packages  # noqa: package-latest
   ansible.builtin.apt:

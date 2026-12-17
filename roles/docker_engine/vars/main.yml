@@ -2,44 +2,51 @@
 ---
 # vars file for install_docker
 
+docker_engine__deb_architecture:
+  x86_64: amd64
+  aarch64: arm64
+  armv7l: armhf
+  i386: i386
+  i686: i386
+
+docker_engine__deb_uninstall:
+  - docker.io
+  - docker-compose
+  - docker-doc
+  - docker-buildx
+  - podman-docker
+  - containerd
+  - runc
+
+docker_engine__deb_main_pkgs:
+  - docker-ce
+  - docker-ce-cli
+
+docker_engine__deb_additional_pkgs:
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+
 docker_engine__os_constants:
   debian:
-    uninstall_pkgs:
-      - docker.io
-      - docker-doc
-      - docker-compose
-      - podman-docker
-      - containerd
-      - runc
+    repo_base: https://download.docker.com/linux/debian
+    architecture: "{{ docker_engine__deb_architecture }}"
+    uninstall_pkgs: "{{ docker_engine__deb_uninstall }}"
+    main_pkgs: "{{ docker_engine__deb_main_pkgs }}"
+    additional_pkgs: "{{ docker_engine__deb_additional_pkgs }}"
     repo_url: >-
       deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc]
       https://download.docker.com/linux/debian
       {{ ansible_facts['distribution_release'] }} stable
-    main_pkgs:
-      - docker-ce
-      - docker-ce-cli
-    additional_pkgs:
-      - containerd.io
-      - docker-buildx-plugin
-      - docker-compose-plugin
 
   ubuntu:
-    uninstall_pkgs:
-      - docker.io
-      - docker-doc
-      - docker-compose
-      - docker-compose-v2
-      - podman-docker
-      - containerd
-      - runc
+    repo_base: https://download.docker.com/linux/ubuntu
+    architecture: "{{ docker_engine__deb_architecture }}"
+    uninstall_pkgs: "{{ docker_engine__deb_uninstall }}"
+    main_pkgs: "{{ docker_engine__deb_main_pkgs }}"
+    additional_pkgs: "{{ docker_engine__deb_additional_pkgs }}"
     repo_url: >-
       deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc]
       https://download.docker.com/linux/ubuntu
       {{ ansible_facts['distribution_release'] }} stable
-    main_pkgs:
-      - docker-ce
-      - docker-ce-cli
-    additional_pkgs:
-      - containerd.io
-      - docker-buildx-plugin
-      - docker-compose-plugin

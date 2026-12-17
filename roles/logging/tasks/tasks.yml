@@ -33,11 +33,16 @@
 #     state: absent
 #   loop: [/var/log/journal, /run/log/journal]
 
+# - name: Delete journald logs
+#   ansible.builtin.command:
+#     cmd: find "{{ item }}" -mindepth 1 -delete
+#   changed_when: true
+#   loop: [/var/log/journal, /run/log/journal]
+
 - name: Delete journald logs
-  ansible.builtin.command:
-    cmd: find "{{ item }}" -mindepth 1 -delete
+  ansible.builtin.shell: journalctl --rotate && journalctl --vacuum-time=1s
   changed_when: true
-  loop: [/var/log/journal, /run/log/journal]
+
 
 - name: Restart journald
   ansible.builtin.systemd_service:

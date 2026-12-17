@@ -4,4 +4,5 @@
 docker_engine__version_needed: ""
 docker_engine__force_update_repo: true
 docker_engine__force_install: false
+docker_engine__deb822: true
 docker_engine__data_root: /disk1
