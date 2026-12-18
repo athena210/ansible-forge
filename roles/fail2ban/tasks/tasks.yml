@@ -31,3 +31,19 @@
     name: fail2ban
     state: present
     update_cache: "{{ fail2ban__force_update_repo }}"
+
+
+- name: Logging to systemd journal
+  ansible.builtin.lineinfile:
+    path: "{{ item.file }}"
+    mode: "0644"
+    create: true
+    line: "{{ item.var }}={{ item.value }}"
+    regexp: "^\\s*{{ item.var | regex_escape }}\\s*=.*$"
+  loop_control:
+    label: "{{ item.var }}"
+  loop:
+    - file: /etc/fail2ban/fail2ban.conf
+      var: logtarget
+      value: SYSTEMD-JOURNAL
+  notify: handler_restart_fail2ban
